@@ -4,9 +4,9 @@ WORKDIR /app
 
 # Install production dependencies first (better layer caching).
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
-# Directory sources need an explicit destination directory. `COPY dir ./`
-# (Docker shorthand) is interpreted by Buildah/podman as "the CONTENTS of dir",
-# which flattens the workspace and breaks the pnpm workspace layout.
+# Directory sources need an explicit destination directory: `COPY dir ./`
+# copies the CONTENTS of `dir`, which flattens the workspace and breaks the
+# pnpm workspace layout.
 COPY patches ./patches
 COPY packages/config ./packages/config
 COPY packages/types ./packages/types
@@ -17,15 +17,15 @@ COPY db/seed ./db/seed
 
 # The trailing `...` is required: it installs the package AND its workspace
 # dependency graph. Without it, @netram/data is symlinked but its own
-# dependencies (postgres, drizzle-orm, ...) are absent, and `pnpm db:setup`
-# and the API itself fail at import time.
+# dependencies (postgres, drizzle-orm, ...) are absent, and migrations/the
+# seed and the API itself fail at import time.
 # @netram/seed is included because this image also runs migrations plus the
-# deterministic seed (`pnpm db:setup`), and the seed has its own dependencies
-# (uuid, zod) that no other filter pulls in.
+# deterministic seed (`db:migrate` + `db:seed`), and the seed has its own
+# dependencies (uuid, zod) that no other filter pulls in.
 RUN pnpm install --frozen-lockfile --filter @netram/api... --filter @netram/seed... --include-workspace-root
 
-# Migrations travel with the image so the demo stack's scheduled db-reset job
-# (and any one-shot `db-migrate` run) can rebuild the schema from zero.
+# Migrations travel with the image so the one-shot db-setup run can apply
+# pending migrations before the API serves traffic.
 COPY db/migrations ./db/migrations
 
 FROM docker.io/library/node:22-alpine AS runner
@@ -41,7 +41,7 @@ EXPOSE 80
 # Default: run the API. Other entrypoints used by compose:
 #   pnpm workers        - background job workers (workers service)
 #   pnpm db:migrate     - apply pending migrations (one-shot)
-#   pnpm db:setup       - reset schema from zero + deterministic seed
-#                         (demo reset job; requires NETRAM_ALLOW_DB_RESET=1
+#   pnpm db:setup       - reset schema from zero + deterministic seed (LOCAL
+#                         development only; requires NETRAM_ALLOW_DB_RESET=1
 #                         on non-local databases)
 CMD ["pnpm", "start"]

@@ -3,8 +3,8 @@ RUN corepack enable && corepack prepare pnpm@12.3.4 --activate
 WORKDIR /app
 
 COPY pnpm-workspace.yaml package.json pnpm-lock.yaml ./
-# Explicit destination per directory: `COPY dir ./` flattens `dir`'s contents
-# under Buildah/podman, which breaks the pnpm workspace layout.
+# Explicit destination per directory: `COPY dir ./` copies `dir`'s contents
+# into `./`, which breaks the pnpm workspace layout.
 COPY patches ./patches
 COPY packages/config ./packages/config
 COPY packages/types ./packages/types

@@ -17,9 +17,9 @@ import { did } from "./ids";
  * 1. **Deterministic.** Every id is `did("...")` and every date is literal. No
  *    `Date.now()`, no random, no iteration over a Map with insertion-order
  *    dependence. Re-running the seed on a fresh database must reproduce exactly
- *    the same rows, because the demo database is dropped and re-seeded every
- *    30 minutes and a drifting id set would invalidate offline operation ids
- *    held by the mobile app (AGENTS.md §13, §31).
+ *    the same rows, so rebuilding a local or demo database from scratch does
+ *    not invalidate offline operation ids held by the mobile app
+ *    (AGENTS.md §13, §31).
  *
  * 2. **Interconnected.** Findings reference real inspections, corrective
  *    actions reference those findings, evidence references both, risk

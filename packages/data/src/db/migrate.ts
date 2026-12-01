@@ -27,9 +27,9 @@ function isLocalUrl(url: string): boolean {
 }
 
 function guardReset(databaseUrl: string) {
-  // Explicit operator opt-in: the demo VPS intentionally resets its throwaway
-  // database on a schedule (§12 lifecycle, containerized Postgres). Any other
-  // non-local environment stays protected.
+  // Explicit operator opt-in only. Nothing in the deploy path resets: the
+  // compose `db-setup` one-shot runs `db:migrate` + `db:seed`, never
+  // `db:reset`. Any non-local environment stays protected by default.
   if (process.env.NETRAM_ALLOW_DB_RESET === "1") return;
   if (!isLocalUrl(databaseUrl)) {
     const env = process.env.NODE_ENV ?? "production";
