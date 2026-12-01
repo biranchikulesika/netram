@@ -1,11 +1,11 @@
 [Unit]
-Description=Daily dangling-image prune for the Netram Podman store
+Description=Periodic dangling-image prune for the Netram Docker store
 Documentation=file:///home/keeler/projects/netram/docs/deployment.md
 
 [Timer]
-OnCalendar=daily
-# Spread the load off any other nightly work on the box.
-RandomizedDelaySec=45m
+OnCalendar=*-*-* 00/6:00:00
+# Spread the load off other work on the box.
+RandomizedDelaySec=15m
 # Catch up after the machine was off, rather than skipping a day.
 Persistent=true
 

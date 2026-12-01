@@ -8,8 +8,7 @@
 #
 # Why this exists: this host already runs nginx for other tenants, so Netram is
 # added as one more server block on the shared :80/:443 listeners rather than
-# running a second TLS terminator (Caddy) that cannot share the port. A
-# rootless container cannot bind :80/:443 at all.
+# running a second TLS terminator (Caddy) that cannot share the port.
 #
 # Two-phase install:
 #   1. bootstrap vhost (plain HTTP) so the ACME HTTP-01 challenge is servable
@@ -47,12 +46,12 @@ for port in 80 443; do
 done
 echo "nginx owns :80/:443  OK"
 
-# The podman containers must already be up and publishing on loopback.
+# The containers must already be up and publishing on loopback.
 for spec in "3100:web" "3202:realtime"; do
   port="${spec%%:*}"; what="${spec##*:}"
   if ! ss -tln 2>/dev/null | grep -q "127.0.0.1:$port "; then
     echo "WARNING: nothing on 127.0.0.1:$port - the $what container is not publishing." >&2
-    echo "         Start the stack first:  podman-compose -f docker-compose.yml --env-file .env.vps up -d" >&2
+    echo "         Start the stack first:  docker compose -f docker-compose.yml --env-file .env.vps up -d" >&2
   else
     echo "127.0.0.1:$port  OK ($what)"
   fi

@@ -40,9 +40,9 @@ import { did } from "./ids";
  * No `Math.random`, no `Date.now`, no reliance on Map or Set insertion order.
  * Every id is `did("...")`; every timestamp is derived from a literal
  * operational date plus an integer offset. Re-running the seed on a reset
- * database reproduces byte-identical ids, which is what lets the demo database
- * be dropped and re-seeded every 30 minutes without invalidating the offline
- * operation ids the mobile app is holding.
+ * database reproduces byte-identical ids, so rebuilding a local or demo
+ * database from scratch never invalidates the offline operation ids the mobile
+ * app is holding.
  *
  * *Which* people are absent on a given day is chosen by a rotation of the
  * roster keyed on the day-of-year, so the absent set genuinely moves day to day

@@ -1,0 +1,12 @@
+[Unit]
+Description=Prune the Netram Docker store (dangling images, build cache, stale one-shot containers)
+Documentation=file:///home/keeler/projects/netram/docs/deployment.md
+
+[Service]
+Type=oneshot
+# See netram-docker-prune.sh for the full scope and its safety invariants:
+# dangling-only image prunes (never an image a container references), a
+# build-in-flight guard around the same-day pass, and a 24h age gate on the
+# stopped-container sweep. Runs as the deploying user; that user must be able
+# to talk to the Docker daemon (docker group) for the sweeps to work.
+ExecStart=/home/keeler/projects/netram/infra/systemd/netram-docker-prune.sh

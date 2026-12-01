@@ -37,7 +37,7 @@ Smart real-time monitoring and inspection platform for the Department of Social 
 
 ## Development Quickstart
 
-**Requirements:** Node.js ≥ 22, pnpm ≥ 9, Docker / Podman.
+**Requirements:** Node.js ≥ 22, pnpm ≥ 9, Docker.
 
 ```bash
 # 1. Install dependencies

@@ -1,4 +1,4 @@
-# Netram - single-VPS demo deployment (docker compose / podman-compose).
+# Netram - single-VPS demo deployment (Docker, `docker compose`).
 #
 # Topology (everything on one host, one compose network):
 #
@@ -17,20 +17,18 @@
 #
 # Why nginx and not the bundled Caddy: this host already runs nginx for
 # other tenants, and it owns :80/:443. Two TLS terminators cannot share a
-# port, and a rootless podman container cannot bind :80/:443 at all. nginx
-# therefore stays the single edge; see infra/nginx/netram.conf.
+# port. nginx therefore stays the single edge; see infra/nginx/netram.conf.
 #
 # Demo behaviour (intentional, see docs/deployment.md):
 #   - NETRAM_AUTH_PROVIDER=dev → visitors sign in with the seeded demo
 #     accounts (no password verification). This is a DEMO choice, not a
 #     production auth model.
-#   - db-reset loops every NETRAM_DEMO_RESET_SECONDS (default 1800 = 30 min):
-#     schema dropped and rebuilt from migrations + deterministic seed, so every
-#     visitor starts from the same state. Requires NETRAM_ALLOW_DB_RESET=1
-#     (the reset guard stays closed otherwise).
+#   - the database is never reset automatically. `db-setup` applies pending
+#     migrations and inserts any missing deterministic seed rows once per
+#     deploy; existing data is preserved.
 #
 # All secrets/URLs come from the environment file: cp .env.vps.example .env.vps
-# and edit it before `podman-compose -f docker-compose.yml --env-file .env.vps up -d`.
+# and edit it before `docker compose -f docker-compose.yml --env-file .env.vps up -d`.
 
 name: netram
 
@@ -88,6 +86,10 @@ services:
 
   # ------------------------------------------------------------- applications
   api:
+    # api, workers and db-setup are the SAME application image with different
+    # commands. They share this tag so a deploy builds and stores it once
+    # instead of keeping one near-identical image per service.
+    image: netram-api:local
     build:
       context: .
       dockerfile: services/api/Dockerfile
@@ -134,6 +136,8 @@ services:
         condition: service_completed_successfully
 
   workers:
+    # Same image as api/db-setup (see api above).
+    image: netram-api:local
     build:
       context: .
       dockerfile: services/api/Dockerfile
@@ -269,69 +273,35 @@ services:
       api:
         condition: service_started
 
-  # ------------------------------------------------------------- initial schema
-  # One-shot: build the schema from migrations and apply the deterministic seed
-  # BEFORE the API serves traffic. Without this, a fresh volume has no tables
-  # and the app stays broken until the first db-reset tick (up to 30 min).
-  # Exits when done; every service that reads the database waits for it.
+  # ------------------------------------------------------------- schema + seed
+  # One-shot: apply pending migrations and insert missing deterministic seed
+  # rows BEFORE the API serves traffic. This is intentionally NOT a reset - it
+  # never drops the schema or overwrites existing rows, so data created through
+  # the app survives every deploy. Exits when done; every service that reads the
+  # database waits for it.
   #
-  # NOTE: podman-compose maps `service_completed_successfully` to "container
-  # stopped" and does NOT inspect the exit code, so verify this container's log
-  # after a deploy (`podman logs netram-db-setup`).
+  # NOTE: verify this container's log after a deploy
+  # (`docker logs netram-db-setup`): with `service_completed_successfully` a
+  # failed one-shot blocks the services that depend on it, but the exit reason
+  # is only visible in the log.
   db-setup:
+    # Same image as api/workers (see api above).
+    image: netram-api:local
     build:
       context: .
       dockerfile: services/api/Dockerfile
     container_name: netram-db-setup
     restart: "no"
     entrypoint: ["/bin/sh", "-c"]
-    command: ["pnpm db:setup"]
-    environment:
-      NODE_ENV: production
-      DATABASE_URL: postgres://${POSTGRES_USER:-netram}:${POSTGRES_PASSWORD:-netram}@postgres:5432/${POSTGRES_DB:-netram}
-      # Explicit operator opt-in required by the reset guard.
-      NETRAM_ALLOW_DB_RESET: "1"
-      LOG_LEVEL: info
-    depends_on:
-      postgres:
-        condition: service_healthy
-
-  # ------------------------------------------------------------- demo db reset
-  # Drops and rebuilds the demo database every NETRAM_DEMO_RESET_SECONDS
-  # (default 30 min): migrations from zero + deterministic seed. Every visitor
-  # then starts from the same coherent state; trial edits disappear. The
-  # built-in reset guard (§12/§71) stays closed unless NETRAM_ALLOW_DB_RESET=1.
-  db-reset:
-    build:
-      context: .
-      dockerfile: services/api/Dockerfile
-    container_name: netram-db-reset
-    restart: unless-stopped
-    entrypoint: ["/bin/sh", "-c"]
     command:
-      - |
-        echo "db-reset loop: resetting every ${NETRAM_DEMO_RESET_SECONDS:-1800}s"
-        while true; do
-          sleep "${NETRAM_DEMO_RESET_SECONDS:-1800}"
-          echo "[$(date -u +%FT%TZ)] Resetting demo database (migrate from zero + seed)..."
-          if pnpm --filter @netram/data db:setup; then
-            echo "[$(date -u +%FT%TZ)] Demo database restored."
-          else
-            echo "[$(date -u +%FT%TZ)] Demo database reset FAILED - retrying next cycle." >&2
-          fi
-        done
+      - "pnpm --filter @netram/data db:migrate && pnpm --filter @netram/data db:seed"
     environment:
       NODE_ENV: production
       DATABASE_URL: postgres://${POSTGRES_USER:-netram}:${POSTGRES_PASSWORD:-netram}@postgres:5432/${POSTGRES_DB:-netram}
-      # Explicit operator opt-in required by the reset guard.
-      NETRAM_ALLOW_DB_RESET: "1"
       LOG_LEVEL: info
     depends_on:
       postgres:
         condition: service_healthy
-      # Never reset concurrently with the initial build of the schema.
-      db-setup:
-        condition: service_completed_successfully
 
   # ------------------------------------------------------------- CCTV media plane
   # NETRAM-side media server (data plane). Serves WHEP (WebRTC) + HLS to the
@@ -404,10 +374,10 @@ services:
     restart: unless-stopped
 
 networks:
-  # NETRAM infrastructure network. Docker Compose synthesises an implicit
-  # `default` network; podman-compose requires it to be declared, so it is
-  # stated explicitly here for both runtimes. All NETRAM services live here
-  # and reach each other by service name.
+  # NETRAM infrastructure network. `default` is declared explicitly even
+  # though Docker Compose would synthesise it, so the name and intent are
+  # visible. All NETRAM services live here and reach each other by service
+  # name.
   default: {}
   # Logical "remote facility" network. The camera simulator lives here;
   # MediaMTX is the only member bridging into NETRAM infra (default network).

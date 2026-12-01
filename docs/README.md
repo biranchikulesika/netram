@@ -42,7 +42,7 @@ docs/
 │   ├── setup.md          # Installation, Docker infra, DB lifecycle (reset/seed), service startup
 │   └── environments.md   # Environment matrix (dev, ci, demo, prod), port allocations, and isolation
 │
-├── deployment.md         # Production single-VPS topology (nginx, rootless Podman, MediaMTX)
+├── deployment.md         # Production single-VPS topology (nginx, Docker, MediaMTX)
 │
 └── history/              # Historical records and technical evolution
     ├── README.md         # History archive index
